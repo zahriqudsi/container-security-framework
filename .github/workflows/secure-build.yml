@@ -1,0 +1,179 @@
+# Phase P3 - Secure CI pipeline (Gate 1: nothing reaches the registry
+# unless it passes the checks; everything that is pushed is signed).
+#
+# Stages: lint -> secret scan -> build -> vulnerability scan + gate
+#         -> SBOM -> push to GHCR -> Cosign sign + SBOM attestation -> verify
+#
+# Scanners run from pinned container images / release binaries instead of
+# third-party GitHub Actions (see the March 2026 trivy-action compromise,
+# CVE-2026-33634). Trivy 0.71.2 is a post-incident release.
+
+name: secure-build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/secure-build.yml"
+      - ".gitleaks.toml"
+      - ".hadolint.yaml"
+  workflow_dispatch:
+    inputs:
+      dockerfile:
+        description: "Which Dockerfile to build"
+        type: choice
+        options: [Dockerfile, Dockerfile.baseline]
+        default: Dockerfile
+
+permissions:
+  contents: read
+  packages: write   # push to ghcr.io
+  id-token: write   # Cosign keyless signing (GitHub OIDC)
+
+env:
+  DOCKERFILE: ${{ inputs.dockerfile || 'Dockerfile' }}
+  HADOLINT_IMAGE: hadolint/hadolint:v2.12.0
+  GITLEAKS_VERSION: 8.21.2
+  TRIVY_IMAGE: aquasec/trivy:0.71.2
+  SYFT_IMAGE: anchore/syft:v1.18.1
+  GATE_SEVERITY: CRITICAL
+
+jobs:
+  # Reference job: plain build with no security stages.
+  # Used for measure 5 (pipeline overhead = secure time - plain time).
+  plain-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plain docker build (no security checks)
+        run: |
+          start=$(date +%s)
+          docker build -t plain:test -f "app/$DOCKERFILE" app/
+          echo "PLAIN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: Record time
+        run: echo "### Plain build took ${PLAIN_SECONDS}s" >> "$GITHUB_STEP_SUMMARY"
+
+  secure-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start timer and set image name
+        run: |
+          echo "START_TS=$(date +%s)" >> "$GITHUB_ENV"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          if [ "$DOCKERFILE" = "Dockerfile.baseline" ]; then tag="baseline-${GITHUB_SHA::7}"; else tag="${GITHUB_SHA::7}"; fi
+          echo "IMAGE=ghcr.io/${owner}/demo-app" >> "$GITHUB_ENV"
+          echo "TAG=${tag}" >> "$GITHUB_ENV"
+          mkdir -p reports
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history for the secret scan
+
+      # ---------- Stage 1a: Dockerfile lint ----------
+      - name: Hadolint (Dockerfile lint)
+        id: lint
+        run: |
+          docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" \
+            "$HADOLINT_IMAGE" hadolint --config /.config/hadolint.yaml \
+            --format tty - < "app/$DOCKERFILE" | tee reports/hadolint.txt
+          exit "${PIPESTATUS[0]}"
+
+      # ---------- Stage 1b: secret scan (whole git history) ----------
+      - name: Gitleaks (secret scan)
+        id: secrets
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz gitleaks
+          ./gitleaks git . --config .gitleaks.toml --redact --verbose \
+            --report-format json --report-path reports/gitleaks.json
+
+      # ---------- Stage 2: build ----------
+      - name: Build image
+        id: build
+        run: docker build -t "$IMAGE:$TAG" -f "app/$DOCKERFILE" app/
+
+      # ---------- Stage 3: vulnerability scan + gate ----------
+      - name: Trivy full report (all severities)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v trivy-cache:/root/.cache/ "$TRIVY_IMAGE" \
+            image --format json "$IMAGE:$TAG" > reports/trivy.json
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v trivy-cache:/root/.cache/ "$TRIVY_IMAGE" \
+            image --skip-db-update --format table "$IMAGE:$TAG" > reports/trivy.txt
+          tail -n 40 reports/trivy.txt
+
+      - name: Security gate (block fixable CRITICAL vulnerabilities)
+        id: gate
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v trivy-cache:/root/.cache/ "$TRIVY_IMAGE" \
+            image --skip-db-update --severity "$GATE_SEVERITY" --ignore-unfixed \
+            --exit-code 1 --format table "$IMAGE:$TAG"
+
+      # ---------- Stage 4: SBOM ----------
+      - name: Syft SBOM (SPDX JSON)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "$SYFT_IMAGE" "docker:$IMAGE:$TAG" -o spdx-json > reports/sbom.spdx.json
+          echo "SBOM packages: $(jq '.packages | length' reports/sbom.spdx.json)"
+
+      # ---------- Stage 5: push (only reached if every gate passed) ----------
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push image and get digest
+        id: push
+        run: |
+          docker push "$IMAGE:$TAG"
+          ref=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$TAG")
+          echo "REF=$ref" >> "$GITHUB_ENV"
+          echo "Pushed: $ref"
+
+      # ---------- Stage 6: sign + attest (Cosign keyless) ----------
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Cosign sign image (keyless, GitHub OIDC)
+        run: cosign sign --yes "$REF"
+
+      - name: Cosign attest SBOM
+        run: cosign attest --yes --type spdxjson --predicate reports/sbom.spdx.json "$REF"
+
+      - name: Cosign verify (prove the signature is valid)
+        id: verify
+        run: |
+          cosign verify "$REF" \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            | jq . > reports/cosign-verify.json
+          echo "Signature verified for $REF"
+
+      # ---------- Evidence for the report ----------
+      - name: Job summary
+        if: always()
+        run: |
+          total=$(( $(date +%s) - START_TS ))
+          sev() { jq -r --arg s "$1" '[.Results[]?.Vulnerabilities[]? | select(.Severity==$s)] | length' reports/trivy.json 2>/dev/null || echo "n/a"; }
+          leaks=$(jq 'length' reports/gitleaks.json 2>/dev/null || echo "n/a")
+          {
+            echo "## Secure pipeline result"
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Dockerfile | \`$DOCKERFILE\` |"
+            echo "| Hadolint | ${{ steps.lint.outcome }} |"
+            echo "| Gitleaks | ${{ steps.secrets.outcome }} (findings: $leaks) |"
+            echo "| Trivy CRITICAL / HIGH / MEDIUM / LOW | $(sev CRITICAL) / $(sev HIGH) / $(sev MEDIUM) / $(sev LOW) |"
+            echo "| Gate (fixable $GATE_SEVERITY) | ${{ steps.gate.outcome }} |"
+            echo "| Pushed | ${{ steps.push.outcome }} |"
+            echo "| Signed and verified | ${{ steps.verify.outcome }} |"
+            echo "| Image | \`${REF:-not pushed}\` |"
+            echo "| Secure pipeline time | ${total}s |"
+          } | tee -a "$GITHUB_STEP_SUMMARY" > reports/summary.md
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-evidence-${{ env.TAG }}
+          path: reports/

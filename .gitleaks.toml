@@ -1,0 +1,14 @@
+# Gitleaks configuration for the container-security-framework repo.
+# Uses all default rules, plus an allowlist for the DUMMY lab data that
+# the baseline attacks need (fake DB password, lab-only evidence logs).
+title = "container-security-framework gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Dummy lab data used for baseline attacks - not real secrets"
+paths = [
+  '''^k8s/baseline/''',
+  '''^results/''',
+]

@@ -14,7 +14,7 @@ fi
 
 if ! command -v k3s >/dev/null 2>&1; then
   echo "==> Installing k3s (includes kubectl and a NetworkPolicy controller)"
-  curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644 --disable traefik --disable servicelb --kubelet-arg=fail-swap-on=false
+  curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
 fi
 mkdir -p "$HOME/.kube"
 cp /etc/rancher/k3s/k3s.yaml "$HOME/.kube/config"

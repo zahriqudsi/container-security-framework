@@ -1,0 +1,12 @@
+# BASELINE IMAGE - deliberately insecure for the "before" measurement:
+#  - old, full base image with many known vulnerabilities
+#  - old Flask version
+#  - runs as root
+# The hardened app/Dockerfile (phase P3) is used for the "after" measurement.
+FROM python:3.8
+WORKDIR /app
+COPY requirements.baseline.txt .
+RUN pip install --no-cache-dir -r requirements.baseline.txt
+COPY app.py .
+EXPOSE 8080
+CMD ["python", "app.py"]

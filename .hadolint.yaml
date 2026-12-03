@@ -1,0 +1,2 @@
+# Hadolint: errors block the pipeline, warnings are reported only.
+failure-threshold: error

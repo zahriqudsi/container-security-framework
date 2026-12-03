@@ -1,12 +1,16 @@
-# BASELINE IMAGE - deliberately insecure for the "before" measurement:
-#  - old, full base image with many known vulnerabilities
-#  - old Flask version
-#  - runs as root
-# A hardened Dockerfile is added in phase P3 for the "after" measurement.
-FROM python:3.8
+# HARDENED IMAGE - phase P3 (the "after" measurement)
+#  - small, current base image (slim) -> fewer packages, fewer CVEs
+#  - current, pinned Flask/Werkzeug
+#  - runs as an unprivileged user (UID 10001), not root
+#  - no pip cache, no .pyc files
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+ && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser
 COPY app.py .
+USER 10001
 EXPOSE 8080
 CMD ["python", "app.py"]

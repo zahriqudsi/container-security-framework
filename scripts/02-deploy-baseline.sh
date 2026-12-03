@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "==> Building baseline image demo-app:baseline"
-docker build -t demo-app:baseline app/
+docker build -t demo-app:baseline -f app/Dockerfile.baseline app/
 
 echo "==> Importing image into k3s (containerd)"
 docker save demo-app:baseline | sudo k3s ctr images import -
