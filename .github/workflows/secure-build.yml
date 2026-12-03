@@ -64,7 +64,6 @@ jobs:
           if [ "$DOCKERFILE" = "Dockerfile.baseline" ]; then tag="baseline-${GITHUB_SHA::7}"; else tag="${GITHUB_SHA::7}"; fi
           echo "IMAGE=ghcr.io/${owner}/demo-app" >> "$GITHUB_ENV"
           echo "TAG=${tag}" >> "$GITHUB_ENV"
-          mkdir -p reports
 
       - uses: actions/checkout@v4
         with:
@@ -74,6 +73,7 @@ jobs:
       - name: Hadolint (Dockerfile lint)
         id: lint
         run: |
+          mkdir -p reports
           docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" \
             "$HADOLINT_IMAGE" hadolint --config /.config/hadolint.yaml \
             --format tty - < "app/$DOCKERFILE" | tee reports/hadolint.txt
@@ -153,6 +153,7 @@ jobs:
       - name: Job summary
         if: always()
         run: |
+          mkdir -p reports
           total=$(( $(date +%s) - START_TS ))
           sev() { jq -r --arg s "$1" '[.Results[]?.Vulnerabilities[]? | select(.Severity==$s)] | length' reports/trivy.json 2>/dev/null || echo "n/a"; }
           leaks=$(jq 'length' reports/gitleaks.json 2>/dev/null || echo "n/a")
