@@ -1,0 +1,5 @@
+*.log
+.env
+cosign.key
+*.pem
+__pycache__/
