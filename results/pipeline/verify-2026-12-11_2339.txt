@@ -1,0 +1,35 @@
+# Signature verification - Fri Dec 11 11:39:14 PM +0530 2026
+Image: ghcr.io/zahriqudsi/demo-app@sha256:65bd19e2950a58fd512786f1ab5db1a0676498e4e21820f677ccca7e3d9fe8bb
+
+== cosign verify ==
+
+Verification for ghcr.io/zahriqudsi/demo-app@sha256:65bd19e2950a58fd512786f1ab5db1a0676498e4e21820f677ccca7e3d9fe8bb --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates
+{
+  "Issuer": "https://token.actions.githubusercontent.com",
+  "Subject": "https://github.com/zahriqudsi/container-security-framework/.github/workflows/secure-build.yml@refs/heads/main",
+  "githubWorkflowRef": "refs/heads/main",
+  "githubWorkflowSha": "02fa498b19203a40d8dcc304dee5ed5582faee57"
+}
+
+== cosign verify-attestation (SBOM) ==
+
+Verification for ghcr.io/zahriqudsi/demo-app@sha256:65bd19e2950a58fd512786f1ab5db1a0676498e4e21820f677ccca7e3d9fe8bb --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates
+Certificate subject: https://github.com/zahriqudsi/container-security-framework/.github/workflows/secure-build.yml@refs/heads/main
+Certificate issuer URL: https://token.actions.githubusercontent.com
+GitHub Workflow Trigger: push
+GitHub Workflow SHA: 02fa498b19203a40d8dcc304dee5ed5582faee57
+GitHub Workflow Name: secure-build
+GitHub Workflow Repository: zahriqudsi/container-security-framework
+GitHub Workflow Ref: refs/heads/main
+{
+  "predicateType": "https://spdx.dev/Document",
+  "packages": 103
+}
