@@ -11,3 +11,4 @@
 | appendix-p3-baseline-run-fullpage.png | Figure A1: Full GitHub Actions run page for the baseline image (run #4) | Appendix |
 
 Note: renumber the figures to match the order they appear in your report.
+| fig7-p3-cosign-verify-laptop.png | Figure 7: Independent verification of the image signature and SBOM attestation on the lab machine using Cosign v3.1.6 | 5 Validation |
