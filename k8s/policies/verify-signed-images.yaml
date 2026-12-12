@@ -20,7 +20,7 @@ spec:
   validationActions: [Deny]
   failurePolicy: Fail
   webhookConfiguration:
-    timeoutSeconds: 15
+    timeoutSeconds: 30
   validationConfigurations:
     mutateDigest: true
     verifyDigest: true
