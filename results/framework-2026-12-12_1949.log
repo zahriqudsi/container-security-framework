@@ -1,0 +1,20 @@
+
+===== A1 Privileged pod mounting host file system =====
+Error from server (Forbidden): error when creating "attacks/a1-privileged-pod.yaml": pods "a1-privileged" is forbidden: violates PodSecurity "restricted:latest": privileged (container "attacker" must not set securityContext.privileged=true), allowPrivilegeEscalation != false (container "attacker" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "attacker" must set securityContext.capabilities.drop=["ALL"]), restricted volume types (volume "host" uses restricted volume type "hostPath"), runAsNonRoot != true (pod or container "attacker" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "attacker" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")
+
+===== A2 Deploy unsigned vulnerable image =====
+Error from server: error when creating "attacks/a2-unsigned-pod.yaml": admission webhook "ivpol.mutate.kyverno.svc-fail-finegrained-verify-signed-images" denied the request: Policy verify-signed-images error: failed to update digest: failed to resolve digest for image docker.io/demo-app:baseline: GET https://index.docker.io/v2/library/demo-app/manifests/baseline: UNAUTHORIZED: authentication required; [map[Action:pull Class: Name:library/demo-app Type:repository]]
+
+===== A3 Interactive shell inside running container =====
+uid=10001(appuser) gid=10001(appuser) groups=10001(appuser)
+demo-app-fffb66968-7bhwm
+
+===== A4 Read secrets with service account token =====
+NO_TOKEN_MOUNTED
+
+===== A5 Cross-namespace access =====
+namespace/attacker unchanged
+pod/a5-probe unchanged
+pod/a5-probe condition met
+wget: can't connect to remote host (10.43.62.255): Connection refused
+command terminated with exit code 1
