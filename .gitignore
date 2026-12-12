@@ -3,3 +3,4 @@
 cosign.key
 *.pem
 __pycache__/
+cosign-linux-amd64

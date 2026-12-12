@@ -51,6 +51,20 @@ overhead (measure 5) is the difference between the two times. Evidence
 Run it manually from **Actions -> secure-build -> Run workflow** and pick
 `Dockerfile.baseline` to show the gate blocking the insecure image.
 
+## Phase P4: admission control and cluster hardening (Gate 2)
+
+| Control | File | Stops |
+|---|---|---|
+| Kyverno `ImageValidatingPolicy`: only images signed by this repo's `secure-build` workflow (keyless, GitHub OIDC) with a signed SPDX SBOM | `k8s/policies/verify-signed-images.yaml` | A2 unsigned / third-party images |
+| Pod Security Admission `restricted` on the `demo` namespace | `k8s/framework/00-namespace.yaml` | A1 privileged pod, hostPath, root |
+| Least-privilege service account, no token mounted | `k8s/framework/10-app.yaml` | A4 secret theft |
+| Non-root, read-only root FS, drop ALL capabilities, RuntimeDefault seccomp, limits | `k8s/framework/10-app.yaml` | container breakout, resource abuse |
+| Default-deny network policies | `k8s/framework/20-network-policies.yaml` | A5 lateral movement |
+| k3s CIS settings (1.2.30, 4.2.4) | `k8s/hardening/k3s-cis.yaml` | kube-bench FAILs |
+
+Run order: `06-install-kyverno.sh` -> `07-deploy-framework.sh` -> `09-test-gate2.sh`
+-> `08-k3s-hardening.sh` -> `03-run-baseline-attacks.sh framework` -> kube-bench.
+
 ## Attack scenarios
 
 | ID | Scenario | MITRE ATT&CK technique |

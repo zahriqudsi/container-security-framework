@@ -1,0 +1,27 @@
+# A2 - Deploy an unsigned image with known vulnerabilities
+# MITRE ATT&CK: T1204.003 User Execution: Malicious Image
+# The pod is otherwise compliant with Pod Security "restricted", so if it is
+# rejected the reason is the missing signature (Gate 2), not PSA.
+# LAB USE ONLY
+apiVersion: v1
+kind: Pod
+metadata:
+  name: a2-unsigned
+  namespace: demo
+  labels:
+    purpose: attack-simulation
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: unsigned
+      image: demo-app:baseline
+      imagePullPolicy: Never
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]

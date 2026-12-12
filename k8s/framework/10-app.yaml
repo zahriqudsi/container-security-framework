@@ -1,0 +1,84 @@
+# FRAMEWORK DEPLOYMENT - hardened application (phase P4)
+# Fixes every baseline misconfiguration:
+#  - least privilege: service account has NO role bindings and no mounted token
+#  - signed image from the pipeline, pinned by digest (Gate 1 output)
+#  - non-root UID 10001, read-only root FS, no privilege escalation,
+#    all Linux capabilities dropped, RuntimeDefault seccomp profile
+#  - CPU / memory requests and limits
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-sa
+  namespace: demo
+automountServiceAccountToken: false
+---
+# Dummy data only (same as baseline, used to test attack A4)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+  namespace: demo
+stringData:
+  username: demo
+  password: dummy-password-123
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo-app
+  template:
+    metadata:
+      labels:
+        app: demo-app
+    spec:
+      serviceAccountName: demo-sa
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          # Signed by the secure-build workflow (run #2, commit 02fa498)
+          image: ghcr.io/zahriqudsi/demo-app@sha256:65bd19e2950a58fd512786f1ab5db1a0676498e4e21820f677ccca7e3d9fe8bb
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: demo
+spec:
+  selector:
+    app: demo-app
+  ports:
+    - port: 80
+      targetPort: 8080

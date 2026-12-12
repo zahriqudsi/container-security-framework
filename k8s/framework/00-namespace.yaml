@@ -1,0 +1,14 @@
+# FRAMEWORK DEPLOYMENT - namespace (phase P4, the "after" state)
+#  - Pod Security Admission: "restricted" profile enforced (blocks privileged,
+#    root, hostPath, missing seccomp, added capabilities, ...)
+#  - label csf.security/enforce=true switches on the Kyverno image policy (Gate 2)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    csf.security/enforce: "true"

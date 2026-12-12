@@ -1,0 +1,58 @@
+# GATE 2 - Kyverno admission policy (phase P4)
+# Every container image in a namespace labelled csf.security/enforce=true must:
+#  1. carry a Cosign keyless signature made by THIS repo's secure-build workflow
+#     on the main branch (GitHub Actions OIDC identity), and
+#  2. carry a signed SPDX SBOM attestation from the same workflow.
+# Anything else (unsigned, signed by someone else, third-party images) is denied.
+# Tags are rewritten to digests so the verified image is the one that runs.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-signed-images
+  annotations:
+    policies.kyverno.io/title: Require images signed by the secure-build pipeline
+    policies.kyverno.io/description: >-
+      Admits only images signed (keyless, GitHub OIDC) by
+      zahriqudsi/container-security-framework secure-build.yml on main,
+      with a signed SPDX SBOM attestation. Maps to NIST SP 800-190 4.1/4.2,
+      MITRE ATT&CK T1204.003 and T1610.
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        csf.security/enforce: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: "*"
+  attestors:
+    - name: pipeline
+      cosign:
+        keyless:
+          identities:
+            - subject: "https://github.com/zahriqudsi/container-security-framework/.github/workflows/secure-build.yml@refs/heads/main"
+              issuer: "https://token.actions.githubusercontent.com"
+        ctlog:
+          url: "https://rekor.sigstore.dev"
+  attestations:
+    - name: sbom
+      intoto:
+        type: "https://spdx.dev/Document"
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.pipeline])).all(e, e > 0)
+      message: "Image is not signed by the secure-build pipeline (Gate 2)"
+    - expression: >-
+        images.containers.map(image, verifyAttestationSignatures(image, attestations.sbom, [attestors.pipeline])).all(e, e > 0)
+      message: "Image has no SBOM attestation signed by the secure-build pipeline (Gate 2)"
